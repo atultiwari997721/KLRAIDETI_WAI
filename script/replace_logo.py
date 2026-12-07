@@ -4,7 +4,7 @@ import subprocess
 import base64
 from PIL import Image, ImageDraw
 
-SOURCE_IMAGE = r"C:\Users\atult\.gemini\antigravity\brain\cfee1dd1-64ac-41e5-a0a8-ca7dcc05cb14\.user_uploaded\media_1796669028858_c22bb147.png"
+SOURCE_IMAGE = r"K:\Projects\KLRAIDETI_WAI\scratch\kritiai_logo_1024.png"
 ROOT_DIR = r"K:\Projects\KLRAIDETI_WAI"
 RCEDIT_EXE = os.path.join(ROOT_DIR, r"node_modules\electron-winstaller\vendor\rcedit.exe")
 
