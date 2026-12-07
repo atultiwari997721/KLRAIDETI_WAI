@@ -5,10 +5,10 @@
   "version": "1.18.34",
   "type": "module",
   "license": "MIT",
-  "homepage": "https://opencode.ai",
+  "homepage": "https://github.com/atultiwari997721/KLRAIDETI_WAI",
   "author": {
     "name": "KritiAi",
-    "email": "hello@opencode.ai"
+    "email": "support@kritiai.dev"
   },
   "scripts": {
     "typecheck": "tsgo -b",

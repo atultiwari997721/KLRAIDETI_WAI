@@ -18,7 +18,7 @@ import { mergeDeep } from "remeda"
 const resolvedVersion =
   InstallationVersion && !InstallationVersion.startsWith("0.0.0") && InstallationVersion !== "local"
     ? InstallationVersion
-    : "1.18.34"
+    : "2.4.5"
 const USER_AGENT = `opencode/${resolvedVersion}`
 
 type PrepareInput = {

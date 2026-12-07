@@ -3,50 +3,33 @@ import shutil
 import subprocess
 import base64
 from PIL import Image, ImageDraw
-import numpy as np
 
-SOURCE_IMAGE = r"C:\Users\atult\.gemini\antigravity\brain\cfee1dd1-64ac-41e5-a0a8-ca7dcc05cb14\.user_uploaded\media_1790964654452.png"
+SOURCE_IMAGE = r"C:\Users\atult\.gemini\antigravity\brain\cfee1dd1-64ac-41e5-a0a8-ca7dcc05cb14\.user_uploaded\media_1796669028858_c22bb147.png"
 ROOT_DIR = r"K:\Projects\KLRAIDETI_WAI"
 RCEDIT_EXE = os.path.join(ROOT_DIR, r"node_modules\electron-winstaller\vendor\rcedit.exe")
 
 print(f"Loading source image from {SOURCE_IMAGE}...")
 img = Image.open(SOURCE_IMAGE).convert("RGBA")
-arr = np.array(img).copy()
 
-# 1. Clean the sparkle / artifact at bottom right outside the neon border
-# Sparkle is roughly in y=348..365, x=336..360
-bg_corner = arr[370, 365][:3]
-for y in range(348, 365):
-    for x in range(336, 360):
-        if arr[y, x, 0] > 230 and arr[y, x, 1] > 230 and arr[y, x, 2] > 235:
-            arr[y, x, :3] = bg_corner
+# Fit to a square 1024x1024 canvas
+size_sq = max(img.width, img.height)
+square = Image.new("RGBA", (size_sq, size_sq), (0, 0, 0, 0))
+square.paste(img, ((size_sq - img.width) // 2, (size_sq - img.height) // 2))
+master_1024 = square.resize((1024, 1024), Image.Resampling.LANCZOS)
 
-cleaned_img = Image.fromarray(arr)
-
-# 2. Center neon frame on a 372x372 canvas
-# Neon bounds: Left~4, Right~365 (cx=184.5), Top~9, Bottom~369 (cy=189.0)
-canvas = Image.new("RGBA", (372, 372), (0, 0, 0, 0))
-canvas.paste(cleaned_img, (2, -3))
-w, h = canvas.size
-
-# 3. Apply antialiased squircle mask
-scale = 4
-mask = Image.new("L", (w * scale, h * scale), 0)
+# Apply antialiased squircle mask for clean app icon corners
+w, h = master_1024.size
+mask = Image.new("L", (w, h), 0)
 draw = ImageDraw.Draw(mask)
-inset = 3 * scale
-radius = int(80 * scale)
-draw.rounded_rectangle([(inset, inset), (w * scale - 1 - inset, h * scale - 1 - inset)], radius=radius, fill=255)
-mask = mask.resize((w, h), Image.Resampling.LANCZOS)
-canvas.putalpha(mask)
+radius = int(w * 0.22)
+draw.rounded_rectangle([(0, 0), (w - 1, h - 1)], radius=radius, fill=255)
+master_1024.putalpha(mask)
 
-# Save master 1024x1024 and 512x512
-master_1024 = canvas.resize((1024, 1024), Image.Resampling.LANCZOS)
-master_512 = canvas.resize((512, 512), Image.Resampling.LANCZOS)
+master_512 = master_1024.resize((512, 512), Image.Resampling.LANCZOS)
 
 TEMP_DIR = os.path.join(ROOT_DIR, "temp_icons")
 os.makedirs(TEMP_DIR, exist_ok=True)
 
-# 4. Generate all required sizes
 ico_sizes = [(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)]
 master_512.save(os.path.join(TEMP_DIR, "icon.ico"), sizes=ico_sizes)
 master_512.save(os.path.join(TEMP_DIR, "icon.png"))
@@ -87,11 +70,9 @@ named_sizes = {
 for filename, size in named_sizes.items():
     master_1024.resize(size, Image.Resampling.LANCZOS).save(os.path.join(TEMP_DIR, filename))
 
-# Also copy ico to favicon.ico / favicon-v3.ico
 shutil.copy(os.path.join(TEMP_DIR, "icon.ico"), os.path.join(TEMP_DIR, "favicon.ico"))
 shutil.copy(os.path.join(TEMP_DIR, "icon.ico"), os.path.join(TEMP_DIR, "favicon-v3.ico"))
 
-# Generate SVG favicon with embedded high-res PNG
 with open(os.path.join(TEMP_DIR, "512x512.png"), "rb") as f:
     b64_png = base64.b64encode(f.read()).decode("ascii")
 
@@ -106,7 +87,6 @@ with open(os.path.join(TEMP_DIR, "favicon-v3.svg"), "w", encoding="utf-8") as f:
 
 print(f"Generated {len(os.listdir(TEMP_DIR))} icon assets in {TEMP_DIR}")
 
-# 5. Distribute to destinations
 target_dirs = [
     os.path.join(ROOT_DIR, r"packages\desktop\icons\dev"),
     os.path.join(ROOT_DIR, r"packages\desktop\icons\prod"),
@@ -118,12 +98,12 @@ target_dirs = [
     os.path.join(ROOT_DIR, r"packages\enterprise\public"),
     os.path.join(ROOT_DIR, r"packages\web\public"),
     os.path.join(ROOT_DIR, r"packages\docs"),
+    os.path.join(ROOT_DIR, r"deploy\kritiai-web\assets"),
     os.path.join(ROOT_DIR, r"packages\desktop\dist\win-unpacked\resources\icons"),
-    os.path.expandvars(r"%LOCALAPPDATA%\Programs\KritiAi\resources\icons"),
 ]
 
 for tdir in target_dirs:
-    if os.path.exists(tdir) or "Programs" in tdir or "dist" in tdir:
+    if os.path.exists(tdir) or "dist" in tdir:
         os.makedirs(tdir, exist_ok=True)
         for fname in os.listdir(TEMP_DIR):
             src_path = os.path.join(TEMP_DIR, fname)
@@ -131,11 +111,9 @@ for tdir in target_dirs:
                 shutil.copy2(src_path, os.path.join(tdir, fname))
         print(f"Updated icon assets in: {tdir}")
 
-# 6. Update embedded icon in EXEs via rcedit
 new_ico_path = os.path.join(TEMP_DIR, "icon.ico")
 exe_targets = [
     os.path.join(ROOT_DIR, r"packages\desktop\dist\win-unpacked\KritiAi.exe"),
-    os.path.expandvars(r"%LOCALAPPDATA%\Programs\KritiAi\KritiAi.exe"),
 ]
 
 if os.path.exists(RCEDIT_EXE):
@@ -144,7 +122,6 @@ if os.path.exists(RCEDIT_EXE):
             cmd = [RCEDIT_EXE, exe, "--set-icon", new_ico_path]
             res = subprocess.run(cmd, capture_output=True, text=True)
             print(f"rcedit on {exe}: code={res.returncode}, stdout={res.stdout.strip()}, stderr={res.stderr.strip()}")
-else:
-    print(f"rcedit not found at {RCEDIT_EXE}")
 
+shutil.rmtree(TEMP_DIR, ignore_errors=True)
 print("Icon replacement complete!")

@@ -2575,7 +2575,7 @@ describe("SessionRunnerLLM", () => {
       yield* session.resume(sessionID)
 
       expect(requests[0]?.http?.headers).toMatchObject({
-        "User-Agent": "opencode/1.18.34",
+        "User-Agent": "opencode/2.4.5",
         "x-opencode-session-id": sessionID,
         "x-opencode-session": sessionID,
         "x-opencode-request": sessionID,

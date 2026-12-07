@@ -207,7 +207,7 @@ const layer = Layer.effect(
       const resolvedVersion =
         InstallationVersion && !InstallationVersion.startsWith("0.0.0") && InstallationVersion !== "local"
           ? InstallationVersion
-          : "1.18.34"
+          : "2.4.5"
       const userAgent = `opencode/${resolvedVersion}`
       const client = Flag.OPENCODE_CLIENT || "desktop"
       const endpoint = model.route?.endpoint

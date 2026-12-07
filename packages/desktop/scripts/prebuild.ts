@@ -3,7 +3,7 @@ import { $ } from "bun"
 
 import { downloadCliToResources, resolveChannel } from "./utils"
 
-process.env.OPENCODE_VERSION = process.env.OPENCODE_VERSION || "1.18.34"
+process.env.OPENCODE_VERSION = process.env.OPENCODE_VERSION || "2.4.5"
 process.env.OPENCODE_CHANNEL = process.env.OPENCODE_CHANNEL || "latest"
 
 const channel = resolveChannel()

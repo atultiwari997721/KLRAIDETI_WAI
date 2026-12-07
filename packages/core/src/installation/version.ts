@@ -9,7 +9,7 @@ const envChannel = typeof process !== "undefined" ? process.env?.OPENCODE_CHANNE
 export const InstallationVersion =
   typeof OPENCODE_VERSION === "string" && !OPENCODE_VERSION.startsWith("0.0.0") && OPENCODE_VERSION !== "local"
     ? OPENCODE_VERSION
-    : (envVersion && !envVersion.startsWith("0.0.0") && envVersion !== "local" ? envVersion : "1.18.34")
+    : (envVersion && !envVersion.startsWith("0.0.0") && envVersion !== "local" ? envVersion : "2.4.5")
 
 export const InstallationChannel =
   typeof OPENCODE_CHANNEL === "string" && OPENCODE_CHANNEL !== "local" && OPENCODE_CHANNEL !== "dev"

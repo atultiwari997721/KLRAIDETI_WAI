@@ -1,6 +1,6 @@
-# OpenCode Desktop
+# KritiAi Desktop
 
-The OpenCode Desktop app, built with Electron.
+The KritiAi Desktop app, built with Electron.
 
 ## Development
 

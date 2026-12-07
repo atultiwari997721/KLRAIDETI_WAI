@@ -17,13 +17,13 @@ const xml = `<?xml version="1.0" encoding="UTF-8"?>
   <name>${productName}</name>
   <summary>${summary}</summary>
 
-  <developer id="ly.anoma">
-    <name>Anomaly Innovations Inc.</name>
+  <developer id="ai.kritiai">
+    <name>KritiAi</name>
   </developer>
 
   <description>
     <p>
-      OpenCode is an open source agent that helps you write and run code with any AI model.
+      KritiAi is an autonomous AI coding agent that helps you write, review, and run code with any AI model.
     </p>
   </description>
 
@@ -31,9 +31,9 @@ const xml = `<?xml version="1.0" encoding="UTF-8"?>
 
   <content_rating type="oars-1.1" />
 
-  <url type="bugtracker">https://github.com/anomalyco/opencode/issues</url>
-  <url type="homepage">https://opencode.ai</url>
-  <url type="vcs-browser">https://github.com/anomalyco/opencode</url>
+  <url type="bugtracker">https://github.com/atultiwari997721/KLRAIDETI_WAI/issues</url>
+  <url type="homepage">https://github.com/atultiwari997721/KLRAIDETI_WAI</url>
+  <url type="vcs-browser">https://github.com/atultiwari997721/KLRAIDETI_WAI</url>
 
   <screenshots>
     <screenshot type="default">

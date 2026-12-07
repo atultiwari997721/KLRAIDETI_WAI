@@ -149,7 +149,7 @@ function getConfig() {
         appId,
         productName: "KritiAi Beta",
         protocols: { name: "KritiAi Beta", schemes: ["kritiai", "opencode"] },
-        publish: { provider: "github", owner: "anomalyco", repo: "opencode-beta", channel: "latest" },
+        publish: { provider: "github", owner: "atultiwari997721", repo: "KLRAIDETI_WAI", channel: "latest" },
         deb: { fpm: [metainfoFpm(appId)] },
         rpm: { packageName: "kritiai-beta", fpm: [metainfoFpm(appId)] },
       }
@@ -160,7 +160,7 @@ function getConfig() {
         appId,
         productName: "KritiAi",
         protocols: { name: "KritiAi", schemes: ["kritiai", "opencode"] },
-        publish: { provider: "github", owner: "anomalyco", repo: "opencode", channel: "latest" },
+        publish: { provider: "github", owner: "atultiwari997721", repo: "KLRAIDETI_WAI", channel: "latest" },
         deb: { fpm: [metainfoFpm(appId), legacyDesktopEntryFpm] },
         rpm: { packageName: "kritiai", fpm: [metainfoFpm(appId), legacyDesktopEntryFpm] },
       }
