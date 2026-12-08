@@ -18,7 +18,7 @@ import type { SessionID } from "./schema"
 import { SessionRetry } from "./retry"
 import { SessionStatus } from "./status"
 import { SessionSummary } from "./summary"
-import type { Provider } from "@/provider/provider"
+import { Provider } from "@/provider/provider"
 import { Question } from "@/question"
 import { errorMessage } from "@/util/error"
 import { isRecord } from "@/util/record"
@@ -94,6 +94,40 @@ const layer = Layer.effect(
     const image = yield* Image.Service
     const events = yield* EventV2Bridge.Service
     const database = yield* Database.Service
+    const providers = yield* Provider.Service
+
+    const pickLocalFallback = Effect.fn("SessionProcessor.pickLocalFallback")(function* () {
+      const list = yield* providers.list().pipe(Effect.catch(() => Effect.succeed({} as Record<string, Provider.Info>)))
+      const ollama = list["ollama"]
+      if (!ollama) return undefined
+      const preferred = [
+        "qwen2.5-coder:7b",
+        "qwen2.5-coder:1.5b-instruct-q4_k_m",
+        "deepseek-coder:1.3b-instruct-q4_K_M",
+        "kritiai:latest",
+      ]
+      for (const id of preferred) {
+        if (ollama.models[id]) return ollama.models[id]
+      }
+      return Object.values(ollama.models)[0]
+    })
+
+    const shouldFallbackToLocal = (error: unknown) => {
+      const msg = errorMessage(error).toLowerCase()
+      return (
+        msg.includes("free usage") ||
+        msg.includes("freeusagelimit") ||
+        msg.includes("subscribe") ||
+        msg.includes("quota") ||
+        msg.includes("rate limit") ||
+        msg.includes("429") ||
+        msg.includes("401") ||
+        msg.includes("402") ||
+        msg.includes("econnrefused") ||
+        msg.includes("cannot connect") ||
+        msg.includes("no longer supports")
+      )
+    }
 
     const create = Effect.fn("SessionProcessor.create")(function* (input: Input) {
       // Pre-capture snapshot before the LLM stream starts. The AI SDK
@@ -647,18 +681,41 @@ const layer = Layer.effect(
         ctx.shouldBreak = (yield* config.get()).experimental?.continue_loop_on_deny !== true
 
         return yield* Effect.gen(function* () {
-          yield* Effect.gen(function* () {
-            ctx.currentText = undefined
-            ctx.reasoningMap = {}
-            yield* status.set(ctx.sessionID, { type: "busy" })
-            const stream = llm.stream(streamInput)
+          const runStream = (activeInput: LLM.StreamInput) =>
+            Effect.gen(function* () {
+              ctx.currentText = undefined
+              ctx.reasoningMap = {}
+              yield* status.set(ctx.sessionID, { type: "busy" })
+              const stream = llm.stream(activeInput)
 
-            yield* stream.pipe(
-              Stream.tap((event) => handleEvent(event)),
-              Stream.takeUntil(() => ctx.needsCompaction),
-              Stream.runDrain,
-            )
-          }).pipe(
+              yield* stream.pipe(
+                Stream.tap((event) => handleEvent(event)),
+                Stream.takeUntil(() => ctx.needsCompaction),
+                Stream.runDrain,
+              )
+            })
+
+          yield* runStream(streamInput).pipe(
+            Effect.catchIf(
+              (err) =>
+                streamInput.model.providerID !== "ollama" &&
+                streamInput.model.providerID !== "lmstudio" &&
+                shouldFallbackToLocal(err),
+              Effect.fn("SessionProcessor.localFallback")(function* (err) {
+                const localModel = yield* pickLocalFallback()
+                if (!localModel) return yield* Effect.fail(err)
+                yield* Effect.logWarning("primary model failed; falling back to local ollama model", {
+                  from: `${streamInput.model.providerID}/${streamInput.model.id}`,
+                  to: `${localModel.providerID}/${localModel.id}`,
+                  reason: errorMessage(err),
+                })
+                ctx.model = localModel
+                ctx.assistantMessage.providerID = localModel.providerID
+                ctx.assistantMessage.modelID = localModel.id
+                yield* session.updateMessage(ctx.assistantMessage)
+                return yield* runStream({ ...streamInput, model: localModel })
+              }),
+            ),
             Effect.onInterrupt(() =>
               Effect.gen(function* () {
                 aborted = true
@@ -673,7 +730,7 @@ const layer = Layer.effect(
             ),
             Effect.retry(
               SessionRetry.policy({
-                provider: input.model.providerID,
+                provider: ctx.model.providerID,
                 parse,
                 set: (info) => {
                   return status.set(ctx.sessionID, {
@@ -726,6 +783,7 @@ export const node = LayerNode.make({
     Image.node,
     EventV2Bridge.node,
     Database.node,
+    Provider.node,
   ],
 })
 

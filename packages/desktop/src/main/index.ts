@@ -1,7 +1,8 @@
+import { spawn } from "node:child_process"
 import { randomUUID } from "node:crypto"
-import { mkdirSync, rmSync } from "node:fs"
+import { existsSync, mkdirSync, rmSync } from "node:fs"
 import * as http from "node:http"
-import { createServer } from "node:net"
+import { connect, createServer } from "node:net"
 import { homedir, tmpdir } from "node:os"
 import { join } from "node:path"
 import { getCACertificates, setDefaultCACertificates } from "node:tls"
@@ -265,6 +266,7 @@ const main = Effect.gen(function* () {
   const serverReady = Deferred.makeUnsafe<ServerReadyData, unknown>()
 
   yield* Effect.promise(() => app.whenReady())
+  yield* Effect.promise(() => ensureLocalOllamaRunning())
 
   if (!TEST_ONBOARDING) migrate()
   yield* Effect.promise(() => cleanupStoreFiles(app.getPath("userData"))).pipe(
@@ -446,5 +448,44 @@ const main = Effect.gen(function* () {
 
   yield* Fiber.await(loadingTask)
 })
+
+function probePort(port: number, host = "127.0.0.1", timeoutMs = 400): Promise<boolean> {
+  return new Promise((resolve) => {
+    const socket = connect({ host, port })
+    const finish = (ok: boolean) => {
+      socket.removeAllListeners()
+      socket.destroy()
+      resolve(ok)
+    }
+    socket.setTimeout(timeoutMs)
+    socket.once("connect", () => finish(true))
+    socket.once("timeout", () => finish(false))
+    socket.once("error", () => finish(false))
+  })
+}
+
+async function ensureLocalOllamaRunning() {
+  try {
+    if (await probePort(11434)) return
+    const candidates =
+      process.platform === "win32"
+        ? [join(process.env.LOCALAPPDATA ?? "", "Programs", "Ollama", "ollama.exe"), "ollama"]
+        : ["ollama"]
+    const bin = candidates.find((item) => item === "ollama" || existsSync(item))
+    if (!bin) return
+    const child = spawn(bin, ["serve"], {
+      detached: true,
+      stdio: "ignore",
+      windowsHide: true,
+    })
+    child.unref()
+    for (let i = 0; i < 10; i++) {
+      await new Promise((r) => setTimeout(r, 250))
+      if (await probePort(11434)) return
+    }
+  } catch {
+    // Ignore if Ollama is unavailable on this machine.
+  }
+}
 
 Effect.runFork(main)
