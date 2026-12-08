@@ -98,7 +98,7 @@ const layer = Layer.effect(
 
     const pickLocalFallback = Effect.fn("SessionProcessor.pickLocalFallback")(function* () {
       const list = yield* providers.list().pipe(Effect.catch(() => Effect.succeed({} as Record<string, Provider.Info>)))
-      const ollama = list["ollama"]
+      const ollama = Object.values(list).find((p) => p.id === "ollama")
       if (!ollama) return undefined
       const preferred = [
         "qwen2.5-coder:7b",
@@ -125,8 +125,37 @@ const layer = Layer.effect(
         msg.includes("402") ||
         msg.includes("econnrefused") ||
         msg.includes("cannot connect") ||
-        msg.includes("no longer supports")
+        msg.includes("no longer supports") ||
+        msg.includes("does not support tools")
       )
+    }
+
+    const parseJsonToolCall = (text: string, tools: Record<string, any>) => {
+      const trimmed = text.trim()
+      if (!trimmed) return undefined
+      const cleaned = trimmed
+        .replace(/^```(?:json)?\s*/i, "")
+        .replace(/\s*```$/i, "")
+        .replace(/^<tool_call>\s*/i, "")
+        .replace(/\s*<\/tool_call>$/i, "")
+        .trim()
+      if (!cleaned.startsWith("{")) return undefined
+      try {
+        const obj = JSON.parse(cleaned) as Record<string, unknown>
+        const name = typeof obj.name === "string" ? obj.name : undefined
+        if (!name || !tools[name]) return undefined
+        const args = isRecord(obj.arguments)
+          ? obj.arguments
+          : isRecord(obj.input)
+            ? obj.input
+            : isRecord(obj.parameters)
+              ? obj.parameters
+              : undefined
+        if (!args) return undefined
+        return { name, arguments: args }
+      } catch {
+        return undefined
+      }
     }
 
     const create = Effect.fn("SessionProcessor.create")(function* (input: Input) {
@@ -693,17 +722,72 @@ const layer = Layer.effect(
                 Stream.takeUntil(() => ctx.needsCompaction),
                 Stream.runDrain,
               )
+
+              // Local Ollama models (e.g. qwen2.5-coder:7b) sometimes emit tool calls as JSON text
+              // instead of structured tool_calls. Parse and execute them so agentic loops work natively.
+              if (
+                (activeInput.model.providerID === "ollama" || activeInput.model.providerID === "lmstudio") &&
+                Object.keys(ctx.toolcalls).length === 0 &&
+                !ctx.needsCompaction
+              ) {
+                const msgParts = yield* MessageV2.parts(ctx.assistantMessage.id).pipe(
+                  Effect.provideService(Database.Service, database),
+                )
+                const hasToolParts = msgParts.some((p) => p.type === "tool")
+                const lastTextPart = [...msgParts].reverse().find((p): p is SessionV1.TextPart => p.type === "text")
+                const parsed = !hasToolParts && lastTextPart ? parseJsonToolCall(lastTextPart.text, activeInput.tools) : undefined
+                const toolObj = parsed ? activeInput.tools[parsed.name] : undefined
+                if (parsed && toolObj?.execute) {
+                  const callID = `call_${Date.now().toString(36)}`
+                  ctx.assistantMessage.finish = "tool-calls"
+                  yield* session.updateMessage(ctx.assistantMessage)
+                  if (lastTextPart) {
+                    yield* session.updatePart({ ...lastTextPart, text: "" })
+                  }
+                  yield* handleEvent({
+                    type: "tool-call",
+                    id: callID,
+                    name: parsed.name,
+                    input: parsed.arguments,
+                  } as unknown as StreamEvent)
+                  const execExit = yield* Effect.exit(
+                    Effect.promise(() =>
+                      toolObj.execute!(parsed.arguments, {
+                        toolCallId: callID,
+                        messages: [],
+                        abortSignal: new AbortController().signal,
+                      }),
+                    ),
+                  )
+                  if (Exit.isSuccess(execExit)) {
+                    yield* handleEvent({
+                      type: "tool-result",
+                      id: callID,
+                      name: parsed.name,
+                      input: parsed.arguments,
+                      result: { type: "ok", value: execExit.value },
+                    } as unknown as StreamEvent)
+                  } else {
+                    yield* handleEvent({
+                      type: "tool-result",
+                      id: callID,
+                      name: parsed.name,
+                      input: parsed.arguments,
+                      result: { type: "error", value: Cause.squash(execExit.cause) },
+                    } as unknown as StreamEvent)
+                  }
+                }
+              }
             })
 
           yield* runStream(streamInput).pipe(
             Effect.catchIf(
-              (err) =>
-                streamInput.model.providerID !== "ollama" &&
-                streamInput.model.providerID !== "lmstudio" &&
-                shouldFallbackToLocal(err),
+              (err) => shouldFallbackToLocal(err),
               Effect.fn("SessionProcessor.localFallback")(function* (err) {
                 const localModel = yield* pickLocalFallback()
-                if (!localModel) return yield* Effect.fail(err)
+                if (!localModel || (localModel.providerID === streamInput.model.providerID && localModel.id === streamInput.model.id)) {
+                  return yield* Effect.fail(err)
+                }
                 yield* Effect.logWarning("primary model failed; falling back to local ollama model", {
                   from: `${streamInput.model.providerID}/${streamInput.model.id}`,
                   to: `${localModel.providerID}/${localModel.id}`,
