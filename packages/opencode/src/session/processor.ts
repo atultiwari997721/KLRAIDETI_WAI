@@ -101,8 +101,8 @@ const layer = Layer.effect(
       const ollama = Object.values(list).find((p) => p.id === "ollama")
       if (!ollama) return undefined
       const preferred = [
-        "qwen2.5-coder:7b",
         "qwen2.5-coder:1.5b-instruct-q4_k_m",
+        "qwen2.5-coder:7b",
         "deepseek-coder:1.3b-instruct-q4_K_M",
         "kritiai:latest",
       ]
@@ -133,15 +133,15 @@ const layer = Layer.effect(
     const parseJsonToolCall = (text: string, tools: Record<string, any>) => {
       const trimmed = text.trim()
       if (!trimmed) return undefined
-      const cleaned = trimmed
-        .replace(/^```(?:json)?\s*/i, "")
-        .replace(/\s*```$/i, "")
-        .replace(/^<tool_call>\s*/i, "")
-        .replace(/\s*<\/tool_call>$/i, "")
-        .trim()
-      if (!cleaned.startsWith("{")) return undefined
+      const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)\s*```/i)?.[1]?.trim()
+      const tagged = trimmed.match(/<tool_call>\s*([\s\S]*?)\s*<\/tool_call>/i)?.[1]?.trim()
+      const candidate = fenced ?? tagged ?? trimmed
+      const start = candidate.indexOf("{")
+      const end = candidate.lastIndexOf("}")
+      if (start === -1 || end <= start) return undefined
+      const jsonStr = candidate.slice(start, end + 1)
       try {
-        const obj = JSON.parse(cleaned) as Record<string, unknown>
+        const obj = JSON.parse(jsonStr) as Record<string, unknown>
         const name = typeof obj.name === "string" ? obj.name : undefined
         if (!name || !tools[name]) return undefined
         const args = isRecord(obj.arguments)
