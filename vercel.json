@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "installCommand": "echo Skipping monorepo install for static web deploy",
-  "buildCommand": "",
+  "buildCommand": "echo Static site ready",
   "outputDirectory": "deploy/kritiai-web",
   "cleanUrls": true,
   "trailingSlash": false,
