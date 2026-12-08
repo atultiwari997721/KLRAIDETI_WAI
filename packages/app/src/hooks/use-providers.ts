@@ -6,12 +6,13 @@ import { createEffect, createMemo, type Accessor } from "solid-js"
 import { selectProviderCatalog } from "./provider-catalog"
 
 export const popularProviders = [
+  "groq",
+  "google",
   "opencode",
   "opencode-go",
   "anthropic",
   "github-copilot",
   "openai",
-  "google",
   "openrouter",
   "vercel",
 ]

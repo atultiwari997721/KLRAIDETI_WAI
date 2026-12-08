@@ -13,7 +13,8 @@ import { useLanguage } from "@/context/language"
 import { ModelTooltip } from "./model-tooltip"
 
 type ModelState = ReturnType<typeof useLocal>["model"]
-const featuredProviders = ["opencode", "opencode-go", "openai", "anthropic", "google", "github-copilot"]
+const featuredProviders = ["groq", "google"]
+const localProviderIds = new Set(["ollama", "ollama-cloud", "lmstudio", "llamacpp", "llama.cpp", "local"])
 const displayModelName = (name: string) => name.replace(/\s+(?:\(free\)|free)$/i, "")
 
 export const DialogSelectModelUnpaidV2: Component<{ model?: ModelState }> = (props) => {
@@ -29,8 +30,23 @@ export const DialogSelectModelUnpaidV2: Component<{ model?: ModelState }> = (pro
     const c = model.current()
     return c ? `${c.provider.id}:${c.id}` : undefined
   })
+  const connectedSet = createMemo(() => new Set(providers.connected().map((p) => p.id)))
+  const isLocal = (item: ReturnType<ModelState["list"]>[number]) =>
+    localProviderIds.has(item.provider.id.toLowerCase()) ||
+    item.provider.name.toLowerCase().includes("ollama") ||
+    item.provider.name.toLowerCase().includes("lm studio")
   const isFree = (item: ReturnType<ModelState["list"]>[number]) =>
     item.provider.id === "opencode" && (!item.cost || item.cost.input === 0)
+  const connectedAndLocalModels = createMemo(() =>
+    model
+      .list()
+      .filter(
+        (item) =>
+          item.provider.id !== "opencode" &&
+          item.provider.id !== "opencode-go" &&
+          (connectedSet().has(item.provider.id) || isLocal(item)),
+      ),
+  )
   const freeModels = createMemo(() => model.list().filter(isFree))
 
   const openProviders = (provider?: string) => {
@@ -76,6 +92,51 @@ export const DialogSelectModelUnpaidV2: Component<{ model?: ModelState }> = (pro
       </DialogHeader>
       <DialogBody class="max-h-[calc(100vh_-_68px)] min-h-0 flex-none gap-0 overflow-y-auto px-2 pb-2">
         <div ref={listEl} class="flex min-h-0 flex-col">
+          <Show when={connectedAndLocalModels().length > 0}>
+            <div data-section="connected-local-models" class="flex w-full flex-col items-start pb-3">
+              <div class="flex h-8 w-full flex-none select-none flex-row items-center px-3 pb-2">
+                <div class="flex h-5 items-center text-[13px] font-[440] leading-5 tracking-[-0.04px] text-v2-text-text-muted [font-family:var(--v2-font-family-sans)] [font-variant-numeric:tabular-nums] [font-variation-settings:'slnt'_0]">
+                  Local & Connected Models
+                </div>
+              </div>
+              <For each={connectedAndLocalModels()}>
+                {(item) => (
+                  <TooltipV2
+                    class="w-full"
+                    placement="right-start"
+                    gutter={6}
+                    openDelay={0}
+                    contentStyle={{ "font-family": "var(--v2-font-family-sans)" }}
+                    value={
+                      <ModelTooltip
+                        model={{ ...item, name: displayModelName(item.name) }}
+                        latest={item.latest}
+                        free={false}
+                        v2
+                      />
+                    }
+                  >
+                    <button
+                      type="button"
+                      class="flex w-full scroll-my-3.5 flex-row items-center gap-1.5 rounded-md px-3 py-2 text-left text-[13px] font-[530] leading-5 tracking-[-0.04px] text-v2-text-text-base [font-family:var(--v2-font-family-sans)] [font-variation-settings:'slnt'_0] hover:bg-v2-overlay-simple-overlay-hover focus:bg-v2-overlay-simple-overlay-hover focus:outline-none"
+                      onClick={() => selectModel(item)}
+                    >
+                      <ProviderIcon id={item.provider.id} class="size-4 shrink-0 text-v2-icon-icon-base" />
+                      <span class="min-w-0 truncate">{displayModelName(item.name)}</span>
+                      <span class="shrink-0 text-[11px] text-v2-text-text-muted">{item.provider.name}</span>
+                      <span class="shrink-0 inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-500 border border-emerald-500/30">
+                        <span class="size-1.5 rounded-full bg-emerald-500" />
+                        {isLocal(item) ? "Local" : "Connected"}
+                      </span>
+                      <Show when={currentKey() === modelKey(item)}>
+                        <Icon name="check" class="ml-auto size-4 shrink-0 text-v2-icon-icon-base" />
+                      </Show>
+                    </button>
+                  </TooltipV2>
+                )}
+              </For>
+            </div>
+          </Show>
           <div data-section="free-models" class="flex w-full flex-col items-start pb-3">
             <div class="flex h-8 w-full flex-none select-none flex-row items-center px-3 pb-2">
               <div class="flex h-5 items-center text-[13px] font-[440] leading-5 tracking-[-0.04px] text-v2-text-text-muted [font-family:var(--v2-font-family-sans)] [font-variant-numeric:tabular-nums] [font-variation-settings:'slnt'_0]">
@@ -127,37 +188,36 @@ export const DialogSelectModelUnpaidV2: Component<{ model?: ModelState }> = (pro
               </div>
               <div class="grid w-full grid-cols-1 gap-y-1.5 gap-x-2 sm:grid-cols-2">
                 <For
-                  each={[...providers.popular()]
+                  each={Array.from(providers.all().values())
                     .filter((provider) => featuredProviders.includes(provider.id))
                     .sort((a, b) => featuredProviders.indexOf(a.id) - featuredProviders.indexOf(b.id))}
                 >
-                  {(provider) => (
-                    <button
-                      type="button"
-                      data-provider-id={provider.id}
-                      class="flex min-h-11 w-full scroll-my-3.5 flex-row items-start gap-2 rounded-md bg-v2-background-bg-base px-3 py-2.5 text-left text-[13px] font-[530] leading-5 tracking-[-0.04px] text-v2-text-text-base [font-family:var(--v2-font-family-sans)] [font-variation-settings:'slnt'_0] hover:bg-v2-background-bg-layer-01 focus:bg-v2-background-bg-layer-01 focus:outline-none"
-                      classList={{
-                        "border-[0.5px] border-transparent shadow-[var(--v2-elevation-raised)]":
-                          theme.mode() !== "dark",
-                        "border-[0.5px] border-v2-border-border-strong": theme.mode() === "dark",
-                      }}
-                      onClick={() => openProviders(provider.id)}
-                    >
-                      <ProviderIcon id={provider.id} class="mt-0.5 size-4 shrink-0 text-v2-icon-icon-base" />
-                      <span class="flex min-w-0 flex-col">
-                        <span class="truncate">{provider.name}</span>
-                        <Show when={provider.id === "opencode" || provider.id === "opencode-go"}>
-                          <span class="truncate font-[440] text-v2-text-text-muted">
-                            {language.t(
-                              provider.id === "opencode"
-                                ? "dialog.provider.opencode.tagline"
-                                : "dialog.provider.opencodeGo.tagline",
-                            )}
+                  {(provider) => {
+                    const isConnected = () => connectedSet().has(provider.id)
+                    return (
+                      <button
+                        type="button"
+                        data-provider-id={provider.id}
+                        class="flex min-h-11 w-full scroll-my-3.5 flex-row items-center gap-2 rounded-md bg-v2-background-bg-base px-3 py-2.5 text-left text-[13px] font-[530] leading-5 tracking-[-0.04px] text-v2-text-text-base [font-family:var(--v2-font-family-sans)] [font-variation-settings:'slnt'_0] hover:bg-v2-background-bg-layer-01 focus:bg-v2-background-bg-layer-01 focus:outline-none"
+                        classList={{
+                          "border-[0.5px] border-transparent shadow-[var(--v2-elevation-raised)]":
+                            theme.mode() !== "dark" && !isConnected(),
+                          "border-[0.5px] border-v2-border-border-strong": theme.mode() === "dark" && !isConnected(),
+                          "border border-emerald-500/40": isConnected(),
+                        }}
+                        onClick={() => openProviders(provider.id)}
+                      >
+                        <ProviderIcon id={provider.id} class="size-4 shrink-0 text-v2-icon-icon-base" />
+                        <span class="min-w-0 flex-1 truncate">{provider.name}</span>
+                        <Show when={isConnected()}>
+                          <span class="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-medium text-emerald-500 border border-emerald-500/30">
+                            <span class="size-1.5 rounded-full bg-emerald-500" />
+                            Connected
                           </span>
                         </Show>
-                      </span>
-                    </button>
-                  )}
+                      </button>
+                    )
+                  }}
                 </For>
                 <button
                   type="button"

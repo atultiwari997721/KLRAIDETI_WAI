@@ -450,8 +450,14 @@ function ModelSelectorPopoverV2View(props: {
                 <For each={groups()}>
                   {(group) => (
                     <MenuV2.Group>
-                      <MenuV2.GroupLabel class="sticky top-0 z-10 gap-2 bg-v2-background-bg-layer-01 px-3">
+                      <MenuV2.GroupLabel class="sticky top-0 z-10 flex items-center justify-between gap-2 bg-v2-background-bg-layer-01 px-3">
                         <span class="min-w-0 truncate">{group.items[0].provider.name}</span>
+                        <Show when={group.category !== "opencode" && group.category !== "opencode-go"}>
+                          <span class="inline-flex shrink-0 items-center gap-1 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-500 border border-emerald-500/30">
+                            <span class="size-1.5 rounded-full bg-emerald-500" />
+                            Connected
+                          </span>
+                        </Show>
                       </MenuV2.GroupLabel>
                       <MenuV2.RadioGroup value={props.current()}>
                         <For each={group.items}>
